@@ -605,6 +605,13 @@ components:
           type: string
           description: "URL da página do produto no MYP Cards"
           example: "https://mypcards.com/yugioh/produto/12345/dark-magician"
+        embed_html:
+          type: [string, "null"]
+          description: |
+            Código HTML do widget de preço desta carta, pronto para colar na página. As opções do widget (layout, alinhamento, imagem) estão em https://mypcards.com/incorporar. É `null` enquanto o widget está desligado, e a chave está sempre na resposta.
+
+            O código precisa entrar no HTML da página: inserido com `innerHTML`, o script não roda. O valor traz o fechamento do script sem escape, então o JSON colado dentro de um script inline encerra esse bloco. Uma carta inativa também recebe o código, e o widget dela mostra "Carta não encontrada".
+          example: '<div data-myp-carta="12345"></div><script src="https://mypcards.com/js/embed.js" async></script>'
 
     PrecoPorImpressao:
       type: object

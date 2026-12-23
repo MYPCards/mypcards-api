@@ -579,18 +579,19 @@ components:
             - "Dark Magician LOB (001/126)"
         min_price:
           type: [string, "null"]
-          description: "Menor preço entre as cartas avulsas (não graduadas) à venda em português, inglês ou português-inglês (em BRL). É `null` quando não há carta avulsa à venda nesses idiomas"
+          description: "Menor preço entre as cartas avulsas (não graduadas) à venda em português, inglês ou português-inglês (em BRL), em qualquer condição. A condição desse preço está em `min_price_condition`. É `null` quando não há carta avulsa à venda nesses idiomas"
           example: "15.00"
-        avg_price:
+        min_price_condition:
           type: [string, "null"]
-          description: "Preço médio das mesmas cartas de `min_price`, ponderado pela quantidade à venda (em BRL)"
-          example: "25.50"
+          enum: [NM, SP, MP, HP, DM, null]
+          description: "Condição da carta de `min_price`. Quando mais de uma condição tem o mesmo menor preço, vem a melhor delas (NM antes de SP, e assim por diante). É `null` quando `min_price` é `null`"
+          example: "SP"
         prices:
           type: array
           description: |
             Preço de hoje de cada impressão da carta, com uma entrada por idioma e impressão. Não é uma série: para os dias anteriores use `GET /produto/{id_produto}/historico`.
 
-            Entram só a condição NM e só as combinações com oferta agora. Cartas graduadas ficam de fora, e a lista não traz quantidade. Quem quiser o preço de outra condição, como SP, calcula a partir do preço de NM. É uma lista vazia quando nenhuma combinação tem oferta.
+            Entram só a condição NM e só as combinações com oferta agora. Cartas graduadas ficam de fora, e a lista não traz quantidade. É uma lista vazia quando não há carta NM à venda, mesmo que `min_price` esteja preenchido com o preço de outra condição.
           items:
             $ref: "#/components/schemas/PrecoPorImpressao"
         img_pt:
@@ -686,6 +687,7 @@ components:
         condition:
           type: string
           enum: [NM, SP, MP, HP, DM]
+          description: "Condição da série. Nem sempre é NM: leia este campo antes de usar os preços"
         language_id:
           type: integer
           example: 2

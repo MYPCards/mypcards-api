@@ -7,13 +7,15 @@ info:
 
     **Jogos suportados:** Magic: The Gathering, Yu-Gi-Oh!, Pokémon, One Piece, Lorcana, Flesh & Blood, Digimon, Dragon Ball Super Fusion World, Dragon Ball Super Masters, Gundam, Harry Potter, Lord of the Rings, Battle Scenes, Star Wars: Destiny, Star Wars: Unlimited, Cardfight!! Vanguard, Sorcery: Contested Realm, Riftbound. A lista completa e atual está em `GET /jogos`.
 
-    **Limites:** A paginação é limitada a 50 itens por página.
+    **Limites:** A paginação é limitada a 50 itens por página com token e a 20 sem token.
 
-    **Autenticação:** Nenhum endpoint exige token, mas o token aumenta o limite de requisições. Envie a chave no header `X-Api-Token`. Um token inválido vale como nenhum token. Para obter acesso, faça a solicitação em https://mypcards.com/acesso-api (é preciso ter uma conta no MYP Cards). Depois da aprovação, você mesmo gera a chave no seu painel de acesso à API; ela é exibida uma única vez.
+    **Autenticação:** O histórico de preço (`/produto/{id_produto}/historico`) exige token. As demais rotas respondem sem token, com menos dados. Envie a chave no header `X-Api-Token`. Um token ausente, desconhecido ou revogado vale como nenhum token. Para obter acesso, faça a solicitação em https://mypcards.com/acesso-api (é preciso ter uma conta no MYP Cards). Depois da aprovação, você mesmo gera a chave no seu painel de acesso à API; ela é exibida uma única vez.
+
+    **Sem token:** toda carta (`/{jogo}/precos`, `/{jogo}/precos/{codigo}`, `/{jogo}/carta/{nome}` e `/produto/{id_produto}`) vem com `img_pt` e `img_en` nulos e `prices` vazio; todas as chaves continuam na resposta. `/{jogo}/precos` devolve no máximo 20 cartas por página, e todas as páginas continuam disponíveis. `/{jogo}/carta/{nome}` devolve no máximo 20 cartas. O histórico responde 401. As rotas `/jogos`, `/{jogo}/edicoes` e `/{jogo}/edicoes/{edition_id}/precos` trazem os mesmos dados com e sem token.
 
     **Erros:** Todo erro de uma rota que casa responde com o código HTTP correto para o erro e um corpo `{"error": "...", "code": "...", "status": N}`. O `code` é estável e a lista está no schema `Error`. Uma falha inesperada responde 500 com `code` `internal_error`. Uma exceção: em `/{jogo}/edicoes/{edition_id}/precos` e em `/produto/{id_produto}/historico`, um ID que não é número não casa com nenhuma rota e responde uma página HTML 404, sem corpo JSON.
 
-    **Limite de requisições:** 60 por minuto com token e 10 por minuto sem token, contados por IP e por rota. Chamadas de jogos diferentes à mesma rota, como `/yugioh/precos` e `/magic/precos`, dividem o mesmo contador. Toda resposta traz os cabeçalhos `X-Rate-Limit-Limit` e `X-Rate-Limit-Remaining`. Sem token válido, ela traz também `X-Api-Token-Notice`. Ao passar do limite, a resposta é 429.
+    **Limite de requisições:** com token, 60 por minuto, contados por token e por rota. Chamadas de jogos diferentes à mesma rota, como `/yugioh/precos` e `/magic/precos`, dividem o mesmo contador. Sem token, 10 por minuto e 300 por dia (86400 segundos), contados por IP e somados entre todas as rotas. Uma requisição recusada pelo limite por minuto não gasta o limite diário. Toda resposta traz os cabeçalhos `X-Rate-Limit-Limit` e `X-Rate-Limit-Remaining`. Sem token válido, ela traz também `X-Api-Token-Notice`. Os cabeçalhos `X-Rate-Limit-*` descrevem o limite por minuto; quando o limite diário estoura, `X-Rate-Limit-Remaining` vem 0. Ao passar de um limite, a resposta é 429.
 
     **Atribuição:** Todo projeto que usa a API precisa exibir, de forma visível onde os dados aparecem, que eles vêm do MYP Cards, com link para https://mypcards.com. Sem a atribuição, o acesso pode ser pausado.
   version: "1.0.0"
@@ -68,7 +70,7 @@ paths:
       tags:
         - "preço"
       summary: "Lista cartas com preços"
-      description: "Retorna uma lista paginada das cartas de um jogo que têm estoque à venda, segundo as estatísticas do MYP Cards, com informações de preço. Cartas sem estoque não aparecem. A resposta não traz o total de itens: pagine até `cards` vir vazio."
+      description: "Retorna uma lista paginada das cartas de um jogo que têm estoque à venda, segundo as estatísticas do MYP Cards, com informações de preço. Cartas sem estoque não aparecem. A resposta não traz o total de itens: pagine até `cards` vir vazio. Sem token, a página traz no máximo 20 cartas, sem imagens e sem `prices`."
       parameters:
         - in: "path"
           name: "jogo"
@@ -86,7 +88,7 @@ paths:
             minimum: 1
         - name: "page_size"
           in: "query"
-          description: "Quantidade de itens por página. Valores fora do intervalo são ajustados para o limite mais próximo"
+          description: "Quantidade de itens por página. Valores fora do intervalo são ajustados para o limite mais próximo. Sem token, o máximo e o padrão são 20, e `page_size` na resposta mostra 20"
           required: false
           schema:
             type: "integer"
@@ -312,6 +314,10 @@ paths:
         A resposta diz qual é a versão (`version`). Dias sem mudança repetem o valor do dia anterior. A série tem até 91 pontos: os 90 dias anteriores e hoje.
 
         Só cartas avulsas respondem. Outro tipo de produto responde 404.
+
+        Exige token. Sem um token válido, a resposta é 401.
+      security:
+        - ApiTokenAuth: []
       parameters:
         - in: "path"
           name: "id_produto"
@@ -327,6 +333,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HistoricoResponse"
+        401:
+          description: "Requisição sem token válido (`code`: `token_required`)"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
         404:
           description: "Produto não encontrado, ou que não é carta avulsa (`code`: `product_not_found`)"
           content:
@@ -355,11 +367,11 @@ components:
       description: "Limite de requisições excedido (`code`: `rate_limited`)"
       headers:
         X-Rate-Limit-Limit:
-          description: "Máximo de requisições por janela de 60 segundos. Toda resposta traz este cabeçalho"
+          description: "Máximo de requisições por janela de 60 segundos. Toda resposta traz este cabeçalho. O limite diário sem token não aparece nele"
           schema:
             type: integer
         X-Rate-Limit-Remaining:
-          description: "Requisições que restam na janela. É 0 quando o limite estoura"
+          description: "Requisições que restam na janela de 60 segundos. É 0 quando o limite por minuto ou o diário estoura"
           schema:
             type: integer
       content:
@@ -593,16 +605,16 @@ components:
           description: |
             Preço de hoje de cada impressão da carta, com uma entrada por idioma e impressão. Não é uma série: para os dias anteriores use `GET /produto/{id_produto}/historico`.
 
-            Entram só a condição NM e só as combinações com oferta agora. Cartas graduadas ficam de fora, e a lista não traz quantidade. É uma lista vazia quando não há carta NM à venda, mesmo que `min_price` esteja preenchido com o preço de outra condição.
+            Entram só a condição NM e só as combinações com oferta agora. Cartas graduadas ficam de fora, e a lista não traz quantidade. É uma lista vazia quando não há carta NM à venda, mesmo que `min_price` esteja preenchido com o preço de outra condição. Sem token, é sempre uma lista vazia.
           items:
             $ref: "#/components/schemas/PrecoPorImpressao"
         img_pt:
           type: [string, "null"]
-          description: "URL da imagem da carta em português. É `null` quando o produto não tem imagem"
+          description: "URL da imagem da carta em português. É `null` quando o produto não tem imagem, e sempre `null` sem token"
           example: "https://img.mypcards.com/produtos/12345_pt.jpg"
         img_en:
           type: [string, "null"]
-          description: "URL da imagem da carta em inglês. É `null` quando o produto não tem imagem"
+          description: "URL da imagem da carta em inglês. É `null` quando o produto não tem imagem, e sempre `null` sem token"
           example: "https://img.mypcards.com/produtos/12345_en.jpg"
         link:
           type: string
@@ -757,6 +769,7 @@ components:
             - edition_not_found
             - not_found
             - rate_limited
+            - token_required
             - internal_error
             - http_error
           example: "card_not_found"
